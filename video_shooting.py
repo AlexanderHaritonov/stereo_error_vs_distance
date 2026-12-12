@@ -6,8 +6,8 @@ from contextlib import contextmanager
 import cv2
 
 from data_loading import DataLoader
+from depth_panel import draw_depth_panel
 from stereo_2_depth import get_depth_and_disparity
-from visualization import depth_to_color, draw_panel_label
 
 @contextmanager
 def timed(label):
@@ -32,7 +32,7 @@ def _build_frame(dl, frame_number, vmax):
     with timed("stereo depth"):
         stereo_depth_map, _ = get_depth_and_disparity(left, right, dl.fx, dl.baseline)
 
-    stereo_panel = draw_panel_label(depth_to_color(stereo_depth_map, vmax), "stereo (SGBM)")
+    stereo_panel = draw_depth_panel(stereo_depth_map, vmax)
     return cv2.vconcat([left, stereo_panel])
 
 def make_video(root_folder, output_dir="output", fps=10, vmax=80):
