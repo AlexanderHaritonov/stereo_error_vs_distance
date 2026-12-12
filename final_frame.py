@@ -33,6 +33,17 @@ def band_stats(err, band_width=BAND_WIDTH, min_band_pixels=MIN_BAND_PIXELS):
     return dict(center=center, noise=noise, bias=bias, n=n)
 
 
+def print_band_stats(err, sigma_d, b_d, band_width=BAND_WIDTH, min_band_pixels=MIN_BAND_PIXELS):
+    """Measured and theory noise and bias per band (m), one line per band."""
+    bands = band_stats(err, band_width, min_band_pixels)
+    fB = err["fB"]
+    print(f"{'band (m)':>11} {'pixels':>8} {'noise':>6} {'theory':>6} {'bias':>6} {'theory':>6}")
+    for c, n, noise, bias in zip(bands["center"], bands["n"], bands["noise"], bands["bias"]):
+        lo, hi = c - band_width / 2, c + band_width / 2
+        print(f"{lo:5g}-{hi:<5g} {n:8d} {noise:6.2f} {expected_sigma_z(c, fB, sigma_d):6.2f} "
+              f"{bias:+6.2f} {expected_bias_z(c, fB, b_d):+6.2f}")
+
+
 def draw_final_frame(err, sigma_d, b_d, size, band_width=BAND_WIDTH, min_band_pixels=MIN_BAND_PIXELS):
     """Bands plot and headline numbers as an RGB image; size = (width, height) px."""
     bands = band_stats(err, band_width, min_band_pixels)
