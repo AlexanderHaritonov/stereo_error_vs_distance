@@ -12,8 +12,9 @@ Whole drive, robust to outliers:
 Theory, per pixel:
     sigma_z = z_lidar^2 / (fB) * sigma_d   expected depth noise (m)
     b_z     = -z_lidar^2 / (fB) * b_d      expected depth bias (m); minus: larger disparity = nearer
-    e       = e_z - b_z                    bias-corrected depth error (m)
-    ratio   = e / sigma_z, computed exactly as -(delta_d - b_d) / sigma_d; > 0: stereo too far
+    delta_d - b_d                          bias-corrected disparity error (px)
+    ratio   = -(delta_d - b_d) / sigma_d   measured error in units of expected error; > 0: stereo too far
+                                           (~ (e_z - b_z) / sigma_z, without the linearization)
 
 The left columns (u < numDisparities) are skipped: SGBM has no full disparity range there.
 Pixels where SGBM gave no disparity (<= 0) are skipped too.
@@ -89,14 +90,14 @@ def expected_bias_z(z, fB, b_d):
     return -z ** 2 / fB * b_d
 
 
-def corrected_error(err, b_d):
-    """Depth error (m) per pixel, minus the expected bias."""
-    return err["e_z"] - expected_bias_z(err["z_lidar"], err["fB"], b_d)
+def corrected_delta_d(delta_d, b_d):
+    """Disparity error (px) per pixel, minus the bias."""
+    return delta_d - b_d
 
 
 def error_ratio(delta_d, sigma_d, b_d):
     """Measured error in units of expected error, per pixel."""
-    return -(delta_d - b_d) / sigma_d
+    return -corrected_delta_d(delta_d, b_d) / sigma_d
 
 
 if __name__ == "__main__":
@@ -117,9 +118,8 @@ if __name__ == "__main__":
     print(f"fB = {err['fB']:.1f} px*m; expected sigma_z at 20 m / 40 m: "
           f"{expected_sigma_z(20, err['fB'], sigma_d):.2f} / {expected_sigma_z(40, err['fB'], sigma_d):.2f} m")
 
-    e = corrected_error(err, b_d)
-    q = np.percentile(e, [5, 25, 50, 75, 95])
-    print("bias-corrected e (m) percentiles 5/25/50/75/95: " + " ".join(f"{x:+.3f}" for x in q))
+    q = np.percentile(corrected_delta_d(err["delta_d"], b_d), [5, 25, 50, 75, 95])
+    print("bias-corrected delta_d (px) percentiles 5/25/50/75/95: " + " ".join(f"{x:+.3f}" for x in q))
 
     r = np.abs(error_ratio(err["delta_d"], sigma_d, b_d))
     print(f"|ratio| < 1 / 1-3 / > 3: {100 * np.mean(r < 1):.1f} / "
