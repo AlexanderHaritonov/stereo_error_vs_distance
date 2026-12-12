@@ -14,30 +14,30 @@ TEXT, TEXT_2, GRID = "#191919", "#666666", "#e7e7e7"
 DPI = 100
 
 
-def band_stats(err):
+def band_stats(err, band_width=BAND_WIDTH, min_band_pixels=MIN_BAND_PIXELS):
     """Per band of LiDAR distance: center (m), measured noise and bias of e_z (m), pixel count."""
-    band = (err["z_lidar"] // BAND_WIDTH).astype(int)
+    band = (err["z_lidar"] // band_width).astype(int)
     order = np.argsort(band)
     band, e = band[order], err["e_z"][order]
     ids, starts, counts = np.unique(band, return_index=True, return_counts=True)
 
     rows = []
     for i, s, n in zip(ids, starts, counts):
-        if n < MIN_BAND_PIXELS:
+        if n < min_band_pixels:
             continue
         e_i = e[s:s + n]
         bias = np.median(e_i)
         noise = np.median(np.abs(e_i - bias)) / MAD_TO_SIGMA
-        rows.append(((i + 0.5) * BAND_WIDTH, noise, bias, n))
+        rows.append(((i + 0.5) * band_width, noise, bias, n))
     center, noise, bias, n = map(np.array, zip(*rows))
     return dict(center=center, noise=noise, bias=bias, n=n)
 
 
-def draw_final_frame(err, sigma_d, b_d, size):
+def draw_final_frame(err, sigma_d, b_d, size, band_width=BAND_WIDTH, min_band_pixels=MIN_BAND_PIXELS):
     """Bands plot and headline numbers as an RGB image; size = (width, height) px."""
-    bands = band_stats(err)
+    bands = band_stats(err, band_width, min_band_pixels)
     fB = err["fB"]
-    z = np.linspace(0, bands["center"].max() + BAND_WIDTH / 2, 200)
+    z = np.linspace(0, bands["center"].max() + band_width / 2, 200)
 
     w, h = size
     fig = plt.figure(figsize=(w / DPI, h / DPI), dpi=DPI, facecolor="white")
@@ -56,7 +56,7 @@ def draw_final_frame(err, sigma_d, b_d, size):
     ax.set_ylim(min(0, bands["bias"].min()) * 1.1, max(bands["noise"].max(), expected_sigma_z(z[-1], fB, sigma_d)) * 1.05)
     ax.set_xlabel("LiDAR distance (m)", color=TEXT_2, fontsize=11)
     ax.set_ylabel("stereo depth error (m)", color=TEXT_2, fontsize=11)
-    ax.set_title(f"Stereo depth error vs distance, {BAND_WIDTH:g} m bands", color=TEXT, fontsize=13, loc="left")
+    ax.set_title(f"Stereo depth error vs distance, {band_width:g} m bands", color=TEXT, fontsize=13, loc="left")
     ax.grid(color=GRID, lw=0.8)
     ax.set_axisbelow(True)
     for side in ("top", "right"):
