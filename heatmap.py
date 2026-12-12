@@ -2,12 +2,21 @@
 
 Pixels without a LiDAR return get interpolated LiDAR depth, so their ratio is an estimate for visualization purposes.
 """
+import cv2
 import numpy as np
 from scipy.spatial import cKDTree
 
 from stereo_error import SKIP_COLS, error_ratio
 
 EDGE_TOL = 0.15  # blank if the nearest LiDAR depths differ by more (object edge)
+DIM = 0.4  # background image brightness
+ALPHA = 0.75  # heatmap opacity over the background
+# |ratio| color classes: (upper bound, RGB color, legend text)
+RATIO_COLOR_CLASSES = (
+    (1, (0, 200, 0), "< 1: as theory"),
+    (3, (255, 220, 0), "1-3"),
+    (np.inf, (230, 0, 0), "> 3: stereo fails"),
+)
 
 
 def dense_ratio(npz, sigma_d, b_d, k=3):
@@ -41,3 +50,26 @@ def dense_ratio(npz, sigma_d, b_d, k=3):
     d_lidar = fB / z_dense
     ratio[pv, pu] = np.where(edge, np.nan, error_ratio(disparity[pv, pu] - d_lidar, sigma_d, b_d))
     return ratio
+
+
+def draw_heatmap(image, ratio):
+    """Color |ratio| by RATIO_COLOR_CLASSES over the dimmed RGB image; blank pixels show the image only."""
+    out = (image * DIM).astype(np.uint8)
+    a = np.abs(ratio)
+    lower = 0
+    for upper, color, _ in RATIO_COLOR_CLASSES:
+        m = (a >= lower) & (a < upper)
+        out[m] = (ALPHA * np.array(color) + (1 - ALPHA) * out[m]).astype(np.uint8)
+        lower = upper
+    return draw_legend(out)
+
+
+def draw_legend(image):
+    """Color swatches with text, top-right corner."""
+    out = image.copy()
+    x = out.shape[1] - 150
+    for i, (_, color, text) in enumerate(RATIO_COLOR_CLASSES):
+        y = 10 + 18 * i
+        cv2.rectangle(out, (x, y), (x + 12, y + 12), color, -1)
+        cv2.putText(out, text, (x + 18, y + 11), cv2.FONT_HERSHEY_PLAIN, 0.9, (255, 255, 255), 1)
+    return out
