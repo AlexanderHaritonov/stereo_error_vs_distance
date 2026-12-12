@@ -1,21 +1,62 @@
 """Compute SGBM disparity and LiDAR depth per frame once, cache them as npz.
 
-One file per frame: cache/<drive>/<frame:010d>.npz with
-    disparity          (H, W) float32, SGBM disparity in px (<= 0 = invalid)
-    lidar_v, lidar_u   (N,) int16, pixel of each LiDAR return (nearest return kept per pixel)
-    lidar_z            (N,) float32, camera-frame depth (m)
-                       i.e. the sparse LiDAR depth map in COO form: pixel (lidar_v[i], lidar_u[i])
-                       has depth lidar_z[i]; rebuild with m = zeros((H, W)); m[lidar_v, lidar_u] = lidar_z
-    fx, baseline       scalars, so depth = fx * baseline / disparity
+One file per frame: cache/<drive>/<frame:010d>.npz with the fields of CachedFrame.
 """
 import argparse
 import os
+from dataclasses import dataclass, fields
 
 import numpy as np
 
 from data_loading import DataLoader
 from lidar_fusion import get_lidar_depth_and_maps
 from stereo_2_depth import get_depth_and_disparity
+
+
+@dataclass
+class CachedFrame:
+    """SGBM disparity and LiDAR depth of one frame.
+
+    disparity          (H, W) float32, SGBM disparity in px (<= 0 = invalid)
+    lidar_v, lidar_u   (N,) int16, pixel of each LiDAR return (nearest return kept per pixel)
+    lidar_z            (N,) float32, camera-frame depth (m)
+                       i.e. the sparse LiDAR depth map in COO form: pixel (lidar_v[i], lidar_u[i])
+                       has depth lidar_z[i]; lidar_depth() rebuilds the dense map
+    fx, baseline       float32 scalars, so depth = fx * baseline / disparity
+    """
+    disparity: np.ndarray
+    lidar_v: np.ndarray
+    lidar_u: np.ndarray
+    lidar_z: np.ndarray
+    fx: np.float32
+    baseline: np.float32
+
+    @property
+    def fB(self):
+        """fx * baseline (px*m)."""
+        return float(self.fx * self.baseline)
+
+    def save(self, path):
+        np.savez_compressed(path, **vars(self))
+
+    @classmethod
+    def load(cls, path):
+        with np.load(path) as npz:
+            return cls(**{f.name: npz[f.name] for f in fields(cls)})
+
+    def stereo_depth(self):
+        """SGBM depth map (m), 0 = no disparity."""
+        d = self.disparity
+        z = np.zeros_like(d)
+        ok = d > 0
+        z[ok] = self.fB / d[ok]
+        return z
+
+    def lidar_depth(self):
+        """Sparse LiDAR depth map (m), 0 = no return."""
+        z = np.zeros(self.disparity.shape, dtype=np.float32)
+        z[self.lidar_v, self.lidar_u] = self.lidar_z
+        return z
 
 
 def available_frames(root_folder):
@@ -39,7 +80,7 @@ def compute_frame(dl, frame):
         dl.load_point_cloud(frame), left.shape[:2], dl.P, dl.R0, dl.V2C
     )
     v, u = np.nonzero(lidar_map)
-    return dict(
+    return CachedFrame(
         disparity=disparity.astype(np.float32),
         lidar_v=v.astype(np.int16),
         lidar_u=u.astype(np.int16),
@@ -61,30 +102,15 @@ def build_cache(root_folder, cache_root="cache", force=False):
         if os.path.exists(path) and not force:
             continue
         print(f"{i + 1} of {len(frames)}: frame {frame}")
-        np.savez_compressed(path, **compute_frame(dl, frame))
+        compute_frame(dl, frame).save(path)
     return out_dir
 
 def load_cache(root_folder, cache_root="cache"):
-    """Yield (frame, npz) for every cached frame of the drive, in order."""
+    """Yield (frame, CachedFrame) for every cached frame of the drive, in order."""
     out_dir = cache_dir_for(root_folder, cache_root)
     for f in sorted(os.listdir(out_dir)):
         if f.endswith(".npz"):
-            yield int(f[:10]), np.load(os.path.join(out_dir, f))
-
-def stereo_depth(npz):
-    """SGBM depth map (m) of a cached frame, 0 = no disparity."""
-    d = npz["disparity"]
-    z = np.zeros_like(d)
-    ok = d > 0
-    z[ok] = npz["fx"] * npz["baseline"] / d[ok]
-    return z
-
-
-def lidar_depth(npz):
-    """Sparse LiDAR depth map (m) of a cached frame, 0 = no return."""
-    z = np.zeros(npz["disparity"].shape, dtype=np.float32)
-    z[npz["lidar_v"], npz["lidar_u"]] = npz["lidar_z"]
-    return z
+            yield int(f[:10]), CachedFrame.load(os.path.join(out_dir, f))
 
 
 if __name__ == "__main__":

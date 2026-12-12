@@ -21,16 +21,16 @@ RATIO_COLOR_CLASSES = (
 )
 
 
-def dense_ratio(npz, sigma_d, b_d, k=3):
-    """Ratio at every pixel of a cached frame, (H, W), NaN = blank.
+def dense_ratio(cached, sigma_d, b_d, k=3):
+    """Ratio at every pixel of a CachedFrame, (H, W), NaN = blank.
 
     LiDAR depth at pixels without a return: 1/dist^2-weighted mean of the k nearest returns.
     Blank: left SKIP_COLS, above the topmost LiDAR row (sky), object edges, no SGBM disparity.
     """
-    disparity = npz["disparity"]
+    disparity = cached.disparity
     H, W = disparity.shape
-    v, u, z = npz["lidar_v"], npz["lidar_u"], npz["lidar_z"]
-    fB = float(npz["fx"] * npz["baseline"])
+    v, u, z = cached.lidar_v, cached.lidar_u, cached.lidar_z
+    fB = cached.fB
 
     top = np.full(W, H)
     np.minimum.at(top, u, v)

@@ -30,12 +30,12 @@ SKIP_COLS = create_stereo_matcher().getNumDisparities()  # 208
 MAD_TO_SIGMA = 0.6745  # 75th percentile of the standard normal: MAD = 0.6745 * sigma for a Gaussian
 
 
-def frame_errors(npz):
-    """Errors of one cached frame, one entry per LiDAR pixel kept."""
-    v, u, z_lidar = npz["lidar_v"], npz["lidar_u"], npz["lidar_z"]
-    fB = float(npz["fx"] * npz["baseline"])
+def frame_errors(cached):
+    """Errors of one CachedFrame, one entry per LiDAR pixel kept."""
+    v, u, z_lidar = cached.lidar_v, cached.lidar_u, cached.lidar_z
+    fB = cached.fB
 
-    d_stereo = npz["disparity"][v, u]
+    d_stereo = cached.disparity[v, u]
     keep = (u >= SKIP_COLS) & (d_stereo > 0)
     v, u, z_lidar, d_stereo = v[keep], u[keep], z_lidar[keep], d_stereo[keep]
 
@@ -47,7 +47,7 @@ def frame_errors(npz):
         d_lidar=d_lidar, d_stereo=d_stereo,
         delta_d=d_stereo - d_lidar,
         e_z=z_stereo - z_lidar,
-        n_lidar=int((npz["lidar_u"] >= SKIP_COLS).sum()),  # LiDAR pixels right of SKIP_COLS, before the SGBM check
+        n_lidar=int((cached.lidar_u >= SKIP_COLS).sum()),  # LiDAR pixels right of SKIP_COLS, before the SGBM check
         fB=fB,
     )
 
@@ -56,8 +56,8 @@ def drive_errors(root_folder, cache_root="cache"):
     """Errors of all frames of a drive, concatenated"""
     build_cache(root_folder, cache_root)
     per_frame = []
-    for frame, npz in load_cache(root_folder, cache_root):
-        err = frame_errors(npz)
+    for frame, cached in load_cache(root_folder, cache_root):
+        err = frame_errors(cached)
         err["frame"] = np.full(len(err["v"]), frame, dtype=np.int32)
         per_frame.append(err)
 
