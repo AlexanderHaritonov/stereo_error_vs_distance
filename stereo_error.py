@@ -9,6 +9,9 @@ Whole drive, robust to outliers:
     sigma_d = MAD(delta_d) / MAD_TO_SIGMA  subpixel noise (px); equals the std for a Gaussian
     b_d     = median(delta_d)        disparity bias (px)
 
+Theory, per pixel:
+    sigma_z = z_lidar^2 / (fB) * sigma_d   expected depth noise (m)
+
 The left columns (u < numDisparities) are skipped: SGBM has no full disparity range there.
 Pixels where SGBM gave no disparity (<= 0) are skipped too.
 """
@@ -41,6 +44,7 @@ def frame_errors(npz):
         delta_d=d_stereo - d_lidar,
         e_z=z_stereo - z_lidar,
         n_lidar=int((npz["lidar_u"] >= SKIP_COLS).sum()),  # LiDAR pixels right of SKIP_COLS, before the SGBM check
+        fB=fB,
     )
 
 
@@ -54,8 +58,9 @@ def drive_errors(root_folder, cache_root="cache"):
         per_frame.append(err)
 
     out = {k: np.concatenate([e[k] for e in per_frame])
-           for k in per_frame[0] if k != "n_lidar"}
+           for k in per_frame[0] if k not in ("n_lidar", "fB")}
     out["n_lidar"] = sum(e["n_lidar"] for e in per_frame)
+    out["fB"] = per_frame[0]["fB"]
     return out
 
 
@@ -69,6 +74,11 @@ def subpixel_error(delta_d):
     # scales to depth error as z^2/(fB) * sigma_d
     sigma_d = float(np.median(np.abs(delta_d - b_d))) / MAD_TO_SIGMA
     return sigma_d, b_d
+
+
+def expected_sigma_z(z, fB, sigma_d):
+    """Expected depth noise (m) at depth z."""
+    return z ** 2 / fB * sigma_d
 
 
 if __name__ == "__main__":
@@ -86,3 +96,5 @@ if __name__ == "__main__":
 
     sigma_d, b_d = subpixel_error(err["delta_d"])
     print(f"sigma_d = {sigma_d:.3f} px, b_d = {b_d:+.3f} px")
+    print(f"fB = {err['fB']:.1f} px*m; expected sigma_z at 20 m / 40 m: "
+          f"{expected_sigma_z(20, err['fB'], sigma_d):.2f} / {expected_sigma_z(40, err['fB'], sigma_d):.2f} m")
