@@ -49,10 +49,9 @@ def depth_jumps(depth, max_relative_jump):
 
     return jumps
 
-def filter_points_for_bev(points, min_height=MIN_HEIGHT, max_height=MAX_HEIGHT, max_relative_jump=None, step=1):
+def filter_points_for_bev(points, min_height=MIN_HEIGHT, max_height=MAX_HEIGHT, max_relative_jump=None):
     """Boolean mask (H, W) of points to keep.
-    max_relative_jump: None skips the flying-pixel filter (not needed for ground truth; ~0.1 for mono/stereo).
-    step: keep every step-th pixel in rows and columns (subsampling; a fixed grid, so no flicker between frames)."""
+    max_relative_jump: None skips the flying-pixel filter (not needed for ground truth; ~0.1 for mono/stereo)."""
     x, y, z = points[..., 0], points[..., 1], points[..., 2]
 
     # valid depth (0 = invalid) and within BEV range
@@ -66,7 +65,5 @@ def filter_points_for_bev(points, min_height=MIN_HEIGHT, max_height=MAX_HEIGHT, 
     if max_relative_jump is not None:
         mask &= ~depth_jumps(z, max_relative_jump)
 
-    grid = np.zeros_like(mask)
-    grid[::step, ::step] = True
-    return mask & grid
+    return mask
 

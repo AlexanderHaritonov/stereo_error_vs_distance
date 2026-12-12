@@ -13,7 +13,7 @@ BEV_W = BEV_PARAMS.W                              # 414 px
 # viridis (matplotlib's default, as in project_depthmap) as a 256-entry RGB lookup table: low = purple, high = yellow
 _VIRIDIS_LUT = (colormaps["viridis"](np.arange(256))[:, :3] * 255).astype(np.uint8)
 
-GT_GREY = (200, 200, 200)  # ground truth under the stereo and mono points
+LIDAR_COLOR = (255, 60, 0)  # orange-red: no hue of viridis, apart from the ratio panel red; drawn over the stereo points
 GRID_GREY = (230, 230, 230)  # grid lines, lighter than the ground truth
 GRID_LABEL_GREY = (150, 150, 150)
 GRID_STEP = 10  # m between grid lines
@@ -53,12 +53,10 @@ def points_to_bev(points, bev=None):
     bev[rows, cols] = _VIRIDIS_LUT[(t * 255).astype(int)]
     return bev
 
-def points_to_grey_bev(points):
-    """BEV image with the points in light grey on white, as background for points_to_bev."""
+def draw_lidar(bev, points):
+    """LiDAR points in LIDAR_COLOR (in place)."""
     rows, cols = _bev_indices(points)
-    bev = _blank_bev()
-    bev[rows, cols] = GT_GREY
-    return bev
+    bev[rows, cols] = LIDAR_COLOR
 
 def draw_grid(bev):
     """Grid lines every GRID_STEP m around the camera, with the distance ahead as labels on the left (in place).
@@ -84,15 +82,17 @@ def draw_ego_car(bev):
     rear = round((BEV_MAX_Z - (EGO_FRONT - EGO_LENGTH)) / BEV_RES)
     cv2.rectangle(bev, (left, front), (right, rear), (0, 0, 0), 1)
 
-def draw_bev_panel(points, label, background=None):
-    """BEV panel: points in viridis, on background (grey ground truth) if given, with grid, ego car,
-    and the label followed by the legend of the viridis colors. The legend of the grey is below the 0 m line,
+def draw_bev_panel(points, label, lidar_points=None):
+    """BEV panel: points in viridis, LiDAR points over them if given, with grid, ego car,
+    and the label followed by the legend of the viridis colors. The LiDAR legend is below the 0 m line,
     there is no room for it after the longest label."""
-    bev = points_to_bev(points, None if background is None else background.copy())
+    bev = points_to_bev(points)
+    if lidar_points is not None:
+        draw_lidar(bev, lidar_points)
     draw_grid(bev)
     draw_ego_car(bev)
-    if background is not None:
-        draw_legend(bev, [(GT_GREY, "ground truth")], (LEGEND_RIGHT_X, LEGEND_Y))
+    if lidar_points is not None:
+        draw_legend(bev, [(LIDAR_COLOR, "LiDAR")], (LEGEND_RIGHT_X, LEGEND_Y))
     # full color at 14.1 m sideways, see points_to_bev
     legend = [(None, "sideways 0 m"), (_VIRIDIS_LUT, "14+ m")]
     return draw_panel_label(bev, label, color=(0, 0, 0), outline=(255, 255, 255), legend=legend)

@@ -71,6 +71,22 @@ def load_cache(root_folder, cache_root="cache"):
         if f.endswith(".npz"):
             yield int(f[:10]), np.load(os.path.join(out_dir, f))
 
+def stereo_depth(npz):
+    """SGBM depth map (m) of a cached frame, 0 = no disparity."""
+    d = npz["disparity"]
+    z = np.zeros_like(d)
+    ok = d > 0
+    z[ok] = npz["fx"] * npz["baseline"] / d[ok]
+    return z
+
+
+def lidar_depth(npz):
+    """Sparse LiDAR depth map (m) of a cached frame, 0 = no return."""
+    z = np.zeros(npz["disparity"].shape, dtype=np.float32)
+    z[npz["lidar_v"], npz["lidar_u"]] = npz["lidar_z"]
+    return z
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Cache SGBM disparity and LiDAR depth for one KITTI Raw drive.")
     parser.add_argument("root_folder", help="KITTI Raw sync folder, e.g. ../kitty_data/drive1/2011_09_26_drive_0001_sync")
