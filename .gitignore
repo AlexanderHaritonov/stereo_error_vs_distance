@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+output/*
+!output/preview.mp4
+!output/preview.gif
+cache/
+data/
