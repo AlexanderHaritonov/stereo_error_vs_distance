@@ -26,25 +26,27 @@ def overlay_points_on_image(image, pts_2d, depths, vmax):
                    color=tuple(int(c) for c in color), thickness=-1)
     return out
 
-LABEL_OFFSET_STEP = 14  # px nudge tried once before skipping an overlapping label
+LABEL_FONT_SCALE = 0.9
+LABEL_OFFSET_STEP = 12  # px nudge tried once before skipping an overlapping label
 
 def draw_boxes_with_labels(image, boxes, texts, color=(255, 40, 30)):
-    """Rectangle + label above it, for each box. If a label collides with an
-    already-drawn label, nudge it up by LABEL_OFFSET_STEP once; if it still
-    collides, skip it."""
+    """Rectangle + label above it, for each box; labels on a dark background, over all boxes.
+    If a label collides with an already-drawn label, nudge it up by LABEL_OFFSET_STEP once;
+    if it still collides, skip it. Earlier labels win."""
     out = image.copy()
     drawn_rects = []
 
     def text_rect(x, y, text):
-        (tw, th), baseline = cv2.getTextSize(text, cv2.FONT_HERSHEY_PLAIN, 1.3, 2)
+        (tw, th), baseline = cv2.getTextSize(text, cv2.FONT_HERSHEY_PLAIN, LABEL_FONT_SCALE, 1)
         return (x, y - th - baseline, x + tw, y + baseline)
 
     def overlaps(a, b):
         return a[0] < b[2] and a[2] > b[0] and a[1] < b[3] and a[3] > b[1]
 
-    for (x1, y1, x2, y2), text in zip(boxes, texts):
+    for x1, y1, x2, y2 in boxes:
         cv2.rectangle(out, (x1, y1), (x2, y2), color, 2)
 
+    for (x1, y1, _, _), text in zip(boxes, texts):
         y = y1 - 4
         rect = text_rect(x1, y, text)
         if any(overlaps(rect, r) for r in drawn_rects):
@@ -53,7 +55,8 @@ def draw_boxes_with_labels(image, boxes, texts, color=(255, 40, 30)):
             if any(overlaps(rect, r) for r in drawn_rects):
                 continue  # still colliding -- skip this label
 
-        cv2.putText(out, text, (x1, y), cv2.FONT_HERSHEY_PLAIN, 1.3, color, 2)
+        cv2.rectangle(out, rect[:2], rect[2:], (0, 0, 0), -1)
+        cv2.putText(out, text, (x1, y), cv2.FONT_HERSHEY_PLAIN, LABEL_FONT_SCALE, color, 1)
         drawn_rects.append(rect)
 
     return out

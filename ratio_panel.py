@@ -7,10 +7,12 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from stereo_error import SKIP_COLS, error_ratio
+from visualization import draw_boxes_with_labels
 
 EDGE_TOL = 0.15  # blank if the nearest LiDAR depths differ by more (object edge)
 DIM = 0.4  # background image brightness
 ALPHA = 0.75  # heatmap opacity over the background
+CAR_COLOR = (0, 220, 255)  # RGB, apart from the class colors
 # |ratio| color classes: (upper bound, RGB color, legend text)
 RATIO_COLOR_CLASSES = (
     (1, (0, 200, 0), "< 1: as theory"),
@@ -52,8 +54,9 @@ def dense_ratio(npz, sigma_d, b_d, k=3):
     return ratio
 
 
-def draw_heatmap(image, ratio):
-    """Color |ratio| by RATIO_COLOR_CLASSES over the dimmed RGB image; blank pixels show the image only."""
+def draw_heatmap(image, ratio, car_labels=()):
+    """Color |ratio| by RATIO_COLOR_CLASSES over the dimmed RGB image; blank pixels show the image only.
+    car_labels: [(box, text)] from car_labels.frame_car_labels()."""
     out = (image * DIM).astype(np.uint8)
     a = np.abs(ratio)
     lower = 0
@@ -61,6 +64,9 @@ def draw_heatmap(image, ratio):
         m = (a >= lower) & (a < upper)
         out[m] = (ALPHA * np.array(color) + (1 - ALPHA) * out[m]).astype(np.uint8)
         lower = upper
+    if car_labels:
+        boxes, texts = zip(*car_labels)
+        out = draw_boxes_with_labels(out, boxes, texts, CAR_COLOR)
     return draw_legend(out)
 
 
