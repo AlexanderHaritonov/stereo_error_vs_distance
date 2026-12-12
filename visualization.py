@@ -2,8 +2,10 @@ import cv2
 import numpy as np
 from matplotlib import colormaps
 
-# HSV lookup table point circles (plt.cm.get_cmap("hsv", 256));
-_HSV_LUT = (np.array([colormaps["hsv"](i) for i in range(256)])[:, :3] * 255).astype(np.uint8)
+# HSV lookup table, violet (index 0) to red (index 255);
+# hsv cut off at HSV_CUT, before it wraps back to red, so near and far never share a color
+HSV_CUT = 0.75
+_HSV_LUT = (colormaps["hsv"](np.linspace(HSV_CUT, 0, 256))[:, :3] * 255).astype(np.uint8)
 
 def depth_to_color(depth_map, vmax):
     """Colorize a dense depth map:
