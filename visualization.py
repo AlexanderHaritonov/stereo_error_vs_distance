@@ -63,8 +63,47 @@ def draw_boxes_with_labels(image, boxes, texts, color=(255, 40, 30)):
 
     return out
 
-def draw_panel_label(image, text, color=(255, 255, 255)):
-    """Small label in a panel's top-left corner."""
+def _put_text(image, text, org, scale, color, outline=None):
+    """Text starting at org = (x, y of the baseline) (in place).
+    outline: color drawn around the letters, keeps the text readable over other content."""
+    x, y = org
+    if outline is not None:
+        # the same text shifted by 1 px in all 8 directions; a thicker putText is wider in OpenCV 5, so it wouldn't line up
+        for dx, dy in ((-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)):
+            cv2.putText(image, text, (x + dx, y + dy), cv2.FONT_HERSHEY_PLAIN, scale, outline, 1)
+    cv2.putText(image, text, (x, y), cv2.FONT_HERSHEY_PLAIN, scale, color, 1)
+
+def draw_panel_label(image, text, color=(255, 255, 255), outline=None, legend=None):
+    """Small label in a panel's top-left corner.
+    outline: color drawn around the letters, keeps the label readable over other content."""
     out = image.copy()
-    cv2.putText(out, text, (6, 18), cv2.FONT_HERSHEY_PLAIN, 0.9, color, 1)
+    x, y, scale = 6, 18, 0.9
+    _put_text(out, text, (x, y), scale, color, outline)
+    if legend is not None:
+        x += cv2.getTextSize(text, cv2.FONT_HERSHEY_PLAIN, scale, 1)[0][0] + 12
+        draw_legend(out, legend, (x, y), color, outline)
     return out
+
+LEGEND_SCALE = 0.7  # font scale of the legends, as the BEV grid labels
+LEGEND_SWATCH = 8   # side of a color square and height of a color ramp (px)
+
+def draw_legend(image, entries, org, color=(0, 0, 0), outline=None, ramp_width=50, size=1):
+    """One-line legend (in place), starting at org = (x, y of the text baseline).
+    entries: (swatch, text) pairs, each drawn as the swatch followed by the text.
+    swatch: an RGB color for a square, (N, 3) colors for a ramp of ramp_width px, or None for text only.
+    outline: color drawn around the letters and the swatches."""
+    x, y = org
+    font_scale, swatch_size = LEGEND_SCALE * size, round(LEGEND_SWATCH * size)
+    for swatch, text in entries:
+        if swatch is not None:
+            swatch = np.asarray(swatch)
+            is_ramp = swatch.ndim == 2
+            width = ramp_width if is_ramp else swatch_size
+            # a ramp is resampled to its width; a single color fills the square
+            colors = swatch[np.linspace(0, len(swatch) - 1, width).astype(int)] if is_ramp else swatch
+            if outline is not None:
+                cv2.rectangle(image, (x - 1, y - swatch_size - 1), (x + width, y), outline, 1)
+            image[y - swatch_size:y, x:x + width] = colors
+            x += width + round(3 * size)
+        _put_text(image, text, (x, y), font_scale, color, outline)
+        x += cv2.getTextSize(text, cv2.FONT_HERSHEY_PLAIN, font_scale, 1)[0][0] + round(10 * size)

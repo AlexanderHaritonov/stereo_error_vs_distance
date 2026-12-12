@@ -1,0 +1,98 @@
+import cv2
+import numpy as np
+from matplotlib import colormaps
+
+from constants import BEV_PARAMS, EGO_WIDTH, EGO_LENGTH, EGO_FRONT
+from visualization import draw_legend, draw_panel_label
+
+BEV_MIN_Z, BEV_MAX_Z, BEV_MAX_X = BEV_PARAMS.MIN_Z, BEV_PARAMS.MAX_Z, BEV_PARAMS.MAX_X
+
+BEV_RES = (BEV_MAX_Z - BEV_MIN_Z) / BEV_PARAMS.H  # m per pixel, ~0.19
+BEV_W = BEV_PARAMS.W                              # 414 px
+
+# viridis (matplotlib's default, as in project_depthmap) as a 256-entry RGB lookup table: low = purple, high = yellow
+_VIRIDIS_LUT = (colormaps["viridis"](np.arange(256))[:, :3] * 255).astype(np.uint8)
+
+GT_GREY = (200, 200, 200)  # ground truth under the stereo and mono points
+GRID_GREY = (230, 230, 230)  # grid lines, lighter than the ground truth
+GRID_LABEL_GREY = (150, 150, 150)
+GRID_STEP = 10  # m between grid lines
+
+# legend entries in the strip below the 0 m line (always empty, points have z > 0), left and right of the ego car
+LEGEND_Y = BEV_PARAMS.H - 3                                        # text baseline (px)
+LEGEND_LEFT_X = 4                                                  # as the grid labels
+LEGEND_RIGHT_X = round((BEV_MAX_X + EGO_WIDTH / 2) / BEV_RES) + 6  # right of the ego car
+
+def _bev_indices(points3d):
+    """Takes filtered camera-frame points (N, 3) as x, y, z (m)
+    and computes their indices in the BEV image (rows and columns)."""
+
+    assert points3d.ndim == 2 and points3d.shape[1] == 3  # (N, 3), e.g. points[mask], not the (H, W, 3) grid
+    x, z = points3d[:, 0], points3d[:, 2]
+
+    # meters -> pixels; min() keeps points exactly on the edge (x = BEV_MAX_X) inside the image
+    rows = np.minimum(((BEV_MAX_Z - z) / BEV_RES).astype(int), BEV_PARAMS.H - 1)
+    cols = np.minimum(((x + BEV_MAX_X) / BEV_RES).astype(int), BEV_W - 1)
+    return rows, cols
+
+def _blank_bev():
+    return np.full((BEV_PARAMS.H, BEV_W, 3), 255, dtype=np.uint8)
+
+def points_to_bev(points, bev=None):
+    """BEV image (BEV_PARAMS.H, BEV_W, 3), RGB uint8, from filtered camera-frame points (N, 3) as x, y, z (m),
+     drawn: viridis colors by sideways distance, on bev (in place) if given, else on white.
+     Forward (z) is up, x is right."""
+    rows, cols = _bev_indices(points)
+
+    # color by sideways distance |x|, full color at 10 * sqrt(2) = 14.1 m, as project_depthmap
+    t = np.minimum(1, np.abs(points[:, 0]) / 10 / np.sqrt(2))
+
+    # points sharing a cell have almost the same x, so it doesn't matter which one is drawn
+    if bev is None:
+        bev = _blank_bev()
+    bev[rows, cols] = _VIRIDIS_LUT[(t * 255).astype(int)]
+    return bev
+
+def points_to_grey_bev(points):
+    """BEV image with the points in light grey on white, as background for points_to_bev."""
+    rows, cols = _bev_indices(points)
+    bev = _blank_bev()
+    bev[rows, cols] = GT_GREY
+    return bev
+
+def draw_grid(bev):
+    """Grid lines every GRID_STEP m around the camera, with the distance ahead as labels on the left (in place).
+    Drawn only on empty (white) pixels, so the grid stays behind the points."""
+    grid = bev.copy()
+    for z in range(0, int(BEV_MAX_Z) + 1, GRID_STEP):
+        row = round((BEV_MAX_Z - z) / BEV_RES)
+        cv2.line(grid, (0, row), (BEV_W - 1, row), GRID_GREY, 1)
+        cv2.putText(grid, f"{z} m", (4, row - 3), cv2.FONT_HERSHEY_PLAIN, 0.7, GRID_LABEL_GREY, 1)
+    max_x = int(BEV_MAX_X) // GRID_STEP * GRID_STEP
+    for x in range(-max_x, max_x + 1, GRID_STEP):
+        col = round((x + BEV_MAX_X) / BEV_RES)
+        cv2.line(grid, (col, 0), (col, BEV_PARAMS.H - 1), GRID_GREY, 1)
+
+    empty = (bev == 255).all(axis=2)
+    bev[empty] = grid[empty]
+
+def draw_ego_car(bev):
+    """Black box for the ego car at the bottom center, around the camera (in place)."""
+    left = round((BEV_MAX_X - EGO_WIDTH / 2) / BEV_RES)
+    right = round((BEV_MAX_X + EGO_WIDTH / 2) / BEV_RES)
+    front = round((BEV_MAX_Z - EGO_FRONT) / BEV_RES)
+    rear = round((BEV_MAX_Z - (EGO_FRONT - EGO_LENGTH)) / BEV_RES)
+    cv2.rectangle(bev, (left, front), (right, rear), (0, 0, 0), 1)
+
+def draw_bev_panel(points, label, background=None):
+    """BEV panel: points in viridis, on background (grey ground truth) if given, with grid, ego car,
+    and the label followed by the legend of the viridis colors. The legend of the grey is below the 0 m line,
+    there is no room for it after the longest label."""
+    bev = points_to_bev(points, None if background is None else background.copy())
+    draw_grid(bev)
+    draw_ego_car(bev)
+    if background is not None:
+        draw_legend(bev, [(GT_GREY, "ground truth")], (LEGEND_RIGHT_X, LEGEND_Y))
+    # full color at 14.1 m sideways, see points_to_bev
+    legend = [(None, "sideways 0 m"), (_VIRIDIS_LUT, "14+ m")]
+    return draw_panel_label(bev, label, color=(0, 0, 0), outline=(255, 255, 255), legend=legend)
