@@ -21,6 +21,7 @@ CAM_HEIGHT = 1.65  # KITTI camera mounting height above ground (m)
 MIN_HEIGHT = CAM_HEIGHT - 1.2  # keep points less than 1.2 m below the camera (m)
 MAX_HEIGHT = float("inf")      # no upper limit
 MAX_RELATIVE_JUMP = 0.1  # flying-pixel filter for stereo and mono depth
+STEREO_BEV_STEP = 3  # BEV: every 3rd stereo pixel in rows and columns, so the LiDAR stays visible
 
 OCCUPANCY_CELL = 2.5  # occupancy grid cell size (m)
 DISTANCE_BANDS = ((0, 20), (20, 40), (40, 70))  # distance bands ahead of the camera (m)
