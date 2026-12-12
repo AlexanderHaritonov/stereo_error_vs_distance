@@ -5,6 +5,10 @@ Per pixel:
     delta_d = d_stereo - d_lidar     disparity error (px)
     e_z     = z_stereo - z_lidar     depth error (m)
 
+Whole drive, robust to outliers:
+    sigma_d = MAD(delta_d) / MAD_TO_SIGMA  subpixel noise (px); equals the std for a Gaussian
+    b_d     = median(delta_d)        disparity bias (px)
+
 The left columns (u < numDisparities) are skipped: SGBM has no full disparity range there.
 Pixels where SGBM gave no disparity (<= 0) are skipped too.
 """
@@ -16,6 +20,7 @@ from depth_cache import build_cache, load_cache
 from stereo_2_depth import create_stereo_matcher
 
 SKIP_COLS = create_stereo_matcher().getNumDisparities()  # 208
+MAD_TO_SIGMA = 0.6745  # 75th percentile of the standard normal: MAD = 0.6745 * sigma for a Gaussian
 
 
 def frame_errors(npz):
@@ -54,6 +59,18 @@ def drive_errors(root_folder, cache_root="cache"):
     return out
 
 
+def subpixel_error(delta_d):
+    """(sigma_d, b_d) in px."""
+
+    # systematic disparity offset; < 0: stereo depth too far
+    b_d = float(np.median(delta_d))
+
+    # random disparity noise around b_d (robust std)
+    # scales to depth error as z^2/(fB) * sigma_d
+    sigma_d = float(np.median(np.abs(delta_d - b_d))) / MAD_TO_SIGMA
+    return sigma_d, b_d
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Stereo error at LiDAR pixels for one KITTI Raw drive.")
     parser.add_argument("root_folder", help="KITTI Raw sync folder, e.g. ../kitty_data/drive1/2011_09_26_drive_0001_sync")
@@ -66,3 +83,6 @@ if __name__ == "__main__":
     for name, unit in (("delta_d", "px"), ("e_z", "m")):
         q = np.percentile(err[name], [5, 25, 50, 75, 95])
         print(f"{name} ({unit}) percentiles 5/25/50/75/95: " + " ".join(f"{x:+.3f}" for x in q))
+
+    sigma_d, b_d = subpixel_error(err["delta_d"])
+    print(f"sigma_d = {sigma_d:.3f} px, b_d = {b_d:+.3f} px")
