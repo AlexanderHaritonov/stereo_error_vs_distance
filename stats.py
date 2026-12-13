@@ -16,6 +16,7 @@ from stereo_error import MAD_TO_SIGMA, SKIP_COLS, StereoErrors, SubpixelError
 
 BAND_WIDTH = 2.0  # m, LiDAR distance band
 MIN_BAND_PIXELS = 100  # bands with fewer LiDAR pixels with stereo are left out
+CAR_BAND_WIDTH = 10.0  # m, bands of cars vs background; wider, as few pixels are on cars
 PERCENTILES = (5, 25, 50, 75, 95)
 OUTLIER_RATIO = 3  # |ratio| above this: outlier
 RELATIVE_LIMITS = (0.05, 0.10)  # noise / z, for the usable range
@@ -110,6 +111,15 @@ class CarSplit:
 
 
 @dataclass
+class CarBands:
+    """Cars vs background per band of LiDAR distance, bands with car pixels only."""
+    band_width: float  # m
+    center: np.ndarray  # m
+    car: list[GroupError]
+    background: list[GroupError]
+
+
+@dataclass
 class FrameErrors:
     """Sub-pixel error per frame, one entry per frame."""
     frame: np.ndarray
@@ -138,6 +148,7 @@ class DriveStats:
     noise_exponent: float  # p in noise ~ z^p over the bands; theory: 2
     usable_range: list[UsableRange]
     cars: CarSplit
+    car_bands: CarBands
     frames: FrameErrors
 
 
@@ -217,14 +228,26 @@ def car_pixel_mask(root_folder, err: StereoErrors) -> np.ndarray:
     return mask
 
 
-def group_error(delta_d) -> GroupError:
-    if len(delta_d) == 0:
-        return GroupError(0, SubpixelError(np.nan, np.nan))
+def group_error(delta_d, min_pixels=1) -> GroupError:
+    """nan for sigma_d and b_d with fewer than min_pixels."""
+    if len(delta_d) < min_pixels:
+        return GroupError(len(delta_d), SubpixelError(np.nan, np.nan))
     return GroupError(len(delta_d), SubpixelError.from_delta_d(delta_d))
 
 
 def car_split(err: StereoErrors, car_mask) -> CarSplit:
     return CarSplit(group_error(err.delta_d[car_mask]), group_error(err.delta_d[~car_mask]))
+
+
+def car_bands(err: StereoErrors, car_mask, band_width=CAR_BAND_WIDTH, min_pixels=MIN_BAND_PIXELS) -> CarBands:
+    band = (err.z_lidar // band_width).astype(int)
+    ids = np.unique(band[car_mask])
+    car, background = [], []
+    for i in ids:
+        in_band = band == i
+        car.append(group_error(err.delta_d[in_band & car_mask], min_pixels))
+        background.append(group_error(err.delta_d[in_band & ~car_mask], min_pixels))
+    return CarBands(band_width, (ids + 0.5) * band_width, car, background)
 
 
 def frame_errors_stats(err: StereoErrors) -> FrameErrors:
@@ -262,6 +285,7 @@ def run_params(band_width, min_band_pixels) -> RunParams:
 def drive_stats(root_folder, err: StereoErrors, sub: SubpixelError, band_width=BAND_WIDTH,
                 min_band_pixels=MIN_BAND_PIXELS) -> DriveStats:
     bands = band_stats(err, sub, band_width, min_band_pixels)
+    car_mask = car_pixel_mask(root_folder, err)
     return DriveStats(
         name=os.path.basename(root_folder.rstrip("/")),
         run=run_params(band_width, min_band_pixels),
@@ -270,7 +294,8 @@ def drive_stats(root_folder, err: StereoErrors, sub: SubpixelError, band_width=B
         bands=bands,
         noise_exponent=noise_exponent(bands),
         usable_range=usable_range(bands, sub, err.fB),
-        cars=car_split(err, car_pixel_mask(root_folder, err)),
+        cars=car_split(err, car_mask),
+        car_bands=car_bands(err, car_mask, min_pixels=min_band_pixels),
         frames=frame_errors_stats(err),
     )
 
@@ -293,6 +318,10 @@ def _numbers(values, fmt):
 
 def _distance(z):
     return "-" if np.isnan(z) else f"{z:.1f}"
+
+
+def _value(x, fmt):
+    return "-" if np.isnan(x) else format(x, fmt)
 
 
 def format_stats(s: DriveStats) -> str:
@@ -369,6 +398,18 @@ def format_stats(s: DriveStats) -> str:
             _table(["pixels", "count", "sigma_d (px)", "b_d (px)"],
                    [[name, f"{g.n}", f"{g.sub.sigma_d:.3f}", f"{g.sub.b_d:+.3f}"]
                     for name, g in (("car", s.cars.car), ("background", s.cars.background))]),
+            ""]
+
+    cb = s.car_bands
+    out += ["## Cars vs background by distance", "",
+            f"{cb.band_width:g} m bands of LiDAR distance, bands with car pixels only. sigma_d, b_d in px; "
+            f"the same in every band if the theory holds. -: fewer than {s.run.min_band_pixels} pixels.", "",
+            _table(["band (m)", "car px", "car sigma_d", "car b_d", "background px", "background sigma_d",
+                    "background b_d"],
+                   [[f"{c - cb.band_width / 2:g}-{c + cb.band_width / 2:g}",
+                     f"{car.n}", _value(car.sub.sigma_d, ".3f"), _value(car.sub.b_d, "+.3f"),
+                     f"{bg.n}", _value(bg.sub.sigma_d, ".3f"), _value(bg.sub.b_d, "+.3f")]
+                    for c, car, bg in zip(cb.center, cb.car, cb.background)]),
             ""]
 
     f = s.frames

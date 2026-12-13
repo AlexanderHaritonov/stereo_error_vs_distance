@@ -57,7 +57,7 @@ Measured, with e_z = z_stereo − z_lidar:
 - usable range: the distance where σ_z / z reaches 5% and 10%, by theory (z = limit · fB / σ̂_d) and as measured
 - per band, noise and bias: σ̂_z and b̂_z vs σ_z and b_z, and measured / theory; the σ_d and b_d they imply (σ̂_z · fB / z² and −b̂_z · fB / z², flat if the theory holds); σ̂_z / z
 - per band, pixels: coverage (share of LiDAR pixels with stereo), outliers (|ratio| > 3), KITTI metrics
-- cars vs background: σ̂_d and b̂_d on the LiDAR pixels inside Car and Van tracklet boxes vs. the rest
+- cars vs background: σ̂_d and b̂_d on the LiDAR pixels inside Car and Van tracklet boxes vs. the rest, for the whole drive and per 10 m band
 - per frame: min, median and max of σ̂_d, b̂_d and the pixel count
 - run: date, git commit, band parameters, SGBM parameters
 
