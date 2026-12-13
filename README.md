@@ -11,10 +11,10 @@ The video compares the measured error per pixel with that prediction.
 ## Usage
 
 ```
-python video_shooting.py ../kitty_data/drive1/2011_09_26_drive_0001_sync
+python main.py ../kitty_data/drive1/2011_09_26_drive_0001_sync
 ```
 
-Writes `output/2011_09_26_drive_0001_sync.mp4`. Options: `--output-dir`, `--fps`, `--vmax` (far end of the depth color scale, in metres).
+Caches stereo and LiDAR depth per frame, prints sigma_d, b_d and the noise and bias per distance band, and writes `output/2011_09_26_drive_0001_sync_final.png` (bands plot) and `output/2011_09_26_drive_0001_sync.mp4`. Options: `--output-dir`, `--cache-dir`, `--fps`, `--vmax` (far end of the depth color scale, in metres), `--final-seconds`, `--band-width`, `--min-band-pixels`.
 
 `root_folder` must be a KITTI Raw sync folder (`image_02/` left camera, `image_03/` right camera, `velodyne_points/` LiDAR) with a sibling `calib/` folder (`calib_cam_to_cam.txt`, `calib_velo_to_cam.txt`) one directory up, e.g.:
 

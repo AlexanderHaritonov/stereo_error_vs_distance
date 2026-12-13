@@ -1,4 +1,3 @@
-import argparse
 import os
 import time
 from contextlib import contextmanager
@@ -6,10 +5,9 @@ from contextlib import contextmanager
 import cv2
 
 from data_loading import DataLoader
+from depth_cache import available_frames
 from depth_panel import draw_depth_panel
-from final_frame import BAND_WIDTH, MIN_BAND_PIXELS, draw_final_frame, print_band_stats
 from stereo_2_depth import get_depth_and_disparity
-from stereo_error import drive_errors, subpixel_error
 
 @contextmanager
 def timed(label):
@@ -37,56 +35,37 @@ def _build_frame(dl, frame_number, vmax):
     stereo_panel = draw_depth_panel(stereo_depth_map, vmax)
     return cv2.vconcat([left, stereo_panel])
 
-def make_video(root_folder, output_dir="output", fps=10, vmax=80, cache_dir="cache", final_seconds=5,
-               band_width=BAND_WIDTH, min_band_pixels=MIN_BAND_PIXELS):
-    """Render every frame in root_folder into output_dir/<sequence name>.mp4,
-    then the final frame (bands plot) for final_seconds."""
-    err = drive_errors(root_folder, cache_dir)
-    sigma_d, b_d = subpixel_error(err["delta_d"])
-    print(f"sigma_d = {sigma_d:.3f} px, b_d = {b_d:+.3f} px")
-    print_band_stats(err, sigma_d, b_d, band_width, min_band_pixels)
+def frame_size(root_folder):
+    """(width, height) of a video frame: camera image above the depth panel, as _build_frame stacks them."""
+    left, _ = DataLoader(root_folder).load_stereo_pair(available_frames(root_folder)[0])
+    h, w = left.shape[:2]
+    return w, 2 * h
 
+def render_frames(root_folder, vmax=80):
+    """RGB video frame for every frame in root_folder."""
     dl = DataLoader(root_folder)
     frames_cnt = _count_frames(root_folder)
 
-    result_video = []
+    frames = []
     for idx in range(frames_cnt):
         print(idx + 1, "of", frames_cnt)
         try:
-            result_video.append(_build_frame(dl, idx, vmax))
+            frames.append(_build_frame(dl, idx, vmax))
         except (FileNotFoundError, cv2.error):
             print(f"skipping frame {idx}: missing image or lidar file")
+    return frames
 
-    os.makedirs(output_dir, exist_ok=True)
-    output_path = os.path.join(output_dir, os.path.basename(root_folder.rstrip("/")) + ".mp4")
-
-    h, w = result_video[0].shape[:2]
-    final = draw_final_frame(err, sigma_d, b_d, (w, h), band_width, min_band_pixels)
-    result_video += [final] * (fps * final_seconds)
+def write_video(frames, output_path, fps=10):
+    """RGB frames, all of the same size, into an mp4."""
+    h, w = frames[0].shape[:2]
+    for i, frame in enumerate(frames):
+        if frame.shape[:2] != (h, w):
+            raise ValueError(f"frame {i} is {frame.shape[1]}x{frame.shape[0]} px, expected {w}x{h}")
 
     out = cv2.VideoWriter(output_path, cv2.VideoWriter_fourcc(*"MP4V"), fps, (w, h))
     if not out.isOpened():
         raise RuntimeError(f"could not open video writer for {output_path}")
 
-    for frame in result_video:
+    for frame in frames:
         out.write(cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
     out.release()
-
-    return output_path
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Render the stereo error video for one KITTI Raw drive.")
-    parser.add_argument("root_folder", help="KITTI Raw sync folder, e.g. ../kitty_data/drive1/2011_09_26_drive_0001_sync")
-    parser.add_argument("--output-dir", default="output")
-    parser.add_argument("--fps", type=int, default=10)
-    parser.add_argument("--vmax", type=float, default=80, help="far end of the depth color scale (m)")
-    parser.add_argument("--cache-dir", default="cache")
-    parser.add_argument("--final-seconds", type=int, default=5, help="how long the final frame is shown")
-    parser.add_argument("--band-width", type=float, default=BAND_WIDTH, help="distance band of the final plot (m)")
-    parser.add_argument("--min-band-pixels", type=int, default=MIN_BAND_PIXELS,
-                        help="bands with fewer LiDAR pixels are left out")
-    args = parser.parse_args()
-
-    output_path = make_video(args.root_folder, args.output_dir, args.fps, args.vmax, args.cache_dir,
-                             args.final_seconds, args.band_width, args.min_band_pixels)
-    print(f"wrote {output_path}")
