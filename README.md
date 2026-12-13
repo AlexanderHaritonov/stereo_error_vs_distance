@@ -5,9 +5,51 @@ Measure how SGBM stereo depth error grows with distance, using LiDAR as ground t
 ## Description
 Run on frame sequences from KITTI Raw datasets.
 
-Theory: stereo depth is z = fB / d, so a disparity error σ_d becomes a depth error σ_z = z² / (fB) · σ_d, which grows with the square of the distance.
-The video compares the measured error per pixel with that prediction.
+### Theory
 
+Units: m (metres), px (pixels)
+
+- f: focal length, px
+- B: baseline, the distance between the two cameras, m
+- d: disparity, the horizontal shift of a point between the left and right image, px
+- σ_d: disparity error (standard deviation), px
+- σ_z: depth error (standard deviation), m
+- z  : depth, m
+- b_d: systematic disparity offset (bias), px
+- b_z: depth bias, m
+
+- z = fB / d
+- σ_z = z² / (fB) · σ_d, grows with the square of the distance.
+- b_z = −z² / (fB) · b_d
+
+### Computation
+
+Only pixels with a LiDAR return are used.
+
+k = 0.6745 (`MAD_TO_SIGMA`): 75th percentile of the standard normal, so median(|x − median(x)|) = k·σ for Gaussian noise.
+
+#### Pass 1: disparity error, whole drive
+
+- d_lidar = fB / z_lidar : the disparity that LiDAR says the pixel should have, px
+- Δd = d_stereo − d_lidar: the disparity error of SGBM, px
+- b̂_d = median(Δd)             : systematic disparity offset (bias), px
+- σ̂_d = median(|Δd − b̂_d|) / k : noise around b̂_d (robust standard deviation), px
+
+Result: one b̂_d and one σ̂_d for the whole drive.
+
+#### Pass 2: depth error per 2 m band of LiDAR distance
+
+Expected, from Pass 1, with z = LiDAR distance:
+
+- σ_z = z² / (fB) · σ̂_d : depth noise, m
+- b_z = −z² / (fB) · b̂_d : depth bias, m
+
+Measured, with e_z = z_stereo − z_lidar:
+
+- b̂_z = median(e_z)             : depth bias, m
+- σ̂_z = median(|e_z − b̂_z|) / k : depth noise, m
+
+The video shows the left camera image above the SGBM depth map for each frame, and ends with a plot: σ̂_z and b̂_z per band against σ_z and b_z.s
 ## Usage
 
 ```
