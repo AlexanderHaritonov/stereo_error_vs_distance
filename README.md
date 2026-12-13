@@ -2,10 +2,9 @@
 
 Measure how SGBM stereo depth error grows with distance, using LiDAR as ground truth, and compare it with the theoretical stereo error model.
 
-## Description
 Run on frame sequences from KITTI Raw datasets.
 
-### Theory
+## Theory
 
 Units: m (metres), px (pixels)
 
@@ -22,13 +21,13 @@ Units: m (metres), px (pixels)
 - σ_z = z² / (fB) · σ_d, grows with the square of the distance.
 - b_z = −z² / (fB) · b_d
 
-### Computation
+## Computation
 
 Only pixels with a LiDAR return are used.
 
 k = 0.6745 (`MAD_TO_SIGMA`): 75th percentile of the standard normal, so median(|x − median(x)|) = k·σ for Gaussian noise.
 
-#### Pass 1: disparity error, whole drive
+### Pass 1: disparity error, whole drive
 
 - d_lidar = fB / z_lidar : the disparity that LiDAR says the pixel should have, px
 - Δd = d_stereo − d_lidar: the disparity error of SGBM, px
@@ -37,7 +36,7 @@ k = 0.6745 (`MAD_TO_SIGMA`): 75th percentile of the standard normal, so median(|
 
 Result: one b̂_d and one σ̂_d for the whole drive.
 
-#### Pass 2: depth error per 2 m band of LiDAR distance
+### Pass 2: depth error per 2 m band of LiDAR distance
 
 Expected, from Pass 1, with z = LiDAR distance:
 
@@ -49,16 +48,19 @@ Measured, with e_z = z_stereo − z_lidar:
 - b̂_z = median(e_z)             : depth bias, m
 - σ̂_z = median(|e_z − b̂_z|) / k : depth noise, m
 
-The video shows the left camera image above the SGBM depth map for each frame, and ends with a plot: σ̂_z and b̂_z per band against σ_z and b_z.s
+## Video
+
+For each frame, the video shows the dense heatmap of the error ratio over the left camera image, with car labels. Below it is the SGBM depth map. The video ends with a plot of σ̂_z and b̂_z per band against σ_z and b_z.
+
 ## Usage
 
 ```
-python main.py ../kitty_data/drive1/2011_09_26_drive_0001_sync
+python main.py ../kitty_data/drive1
 ```
 
 Caches stereo and LiDAR depth per frame, prints sigma_d, b_d and the noise and bias per distance band, and writes `output/2011_09_26_drive_0001_sync_final.png` (bands plot) and `output/2011_09_26_drive_0001_sync.mp4`. Options: `--output-dir`, `--cache-dir`, `--fps`, `--vmax` (far end of the depth color scale, in metres), `--final-seconds`, `--band-width`, `--min-band-pixels`.
 
-`root_folder` must be a KITTI Raw sync folder (`image_02/` left camera, `image_03/` right camera, `velodyne_points/` LiDAR) with a sibling `calib/` folder (`calib_cam_to_cam.txt`, `calib_velo_to_cam.txt`) one directory up, e.g.:
+The drive folder must hold `calib/` (`calib_cam_to_cam.txt`, `calib_velo_to_cam.txt`), `tracklet_labels.xml` and exactly one KITTI Raw sync folder (`image_02/` left camera, `image_03/` right camera, `velodyne_points/` LiDAR). The sync folder is found automatically, e.g.:
 
 ```
 kitty_data/drive1/

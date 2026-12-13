@@ -7,15 +7,17 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from stereo_error import SKIP_COLS, error_ratio
-from visualization import draw_boxes_with_labels
+from visualization import _put_text, draw_boxes_with_labels, draw_panel_label
 
 EDGE_TOL = 0.15  # blank if the nearest LiDAR depths differ by more (object edge)
-DIM = 0.4  # background image brightness
-ALPHA = 0.75  # heatmap opacity over the background
+DIM = 1  # background image brightness
+ALPHA = 0.4  # heatmap opacity over the background
 CAR_COLOR = (0, 220, 255)  # RGB, apart from the class colors
+LABEL = "stereo error / expected error"
+LABEL_COLOR = (255, 150, 0)  # orange with black outline: readable on bright sky and at night
 # |ratio| color classes: (upper bound, RGB color, legend text)
 RATIO_COLOR_CLASSES = (
-    (1, (0, 200, 0), "< 1: as theory"),
+    (1, (0, 140, 0), "< 1: as theory"),
     (3, (255, 220, 0), "1-3"),
     (np.inf, (230, 0, 0), "> 3: stereo fails"),
 )
@@ -67,15 +69,17 @@ def draw_heatmap(image, ratio, car_labels=()):
     if car_labels:
         boxes, texts = zip(*car_labels)
         out = draw_boxes_with_labels(out, boxes, texts, CAR_COLOR)
+    out = draw_panel_label(out, LABEL, LABEL_COLOR, outline=(0, 0, 0))
     return draw_legend(out)
 
 
 def draw_legend(image):
-    """Color swatches with text, top-right corner."""
+    """Color swatches with text, top-left corner below the panel label; black outlines, readable on sky and dark."""
     out = image.copy()
-    x = out.shape[1] - 150
+    x = 6
     for i, (_, color, text) in enumerate(RATIO_COLOR_CLASSES):
-        y = 10 + 18 * i
+        y = 26 + 18 * i
+        cv2.rectangle(out, (x - 1, y - 1), (x + 13, y + 13), (0, 0, 0), 1)
         cv2.rectangle(out, (x, y), (x + 12, y + 12), color, -1)
-        cv2.putText(out, text, (x + 18, y + 11), cv2.FONT_HERSHEY_PLAIN, 0.9, (255, 255, 255), 1)
+        _put_text(out, text, (x + 18, y + 11), 0.9, (255, 255, 255), outline=(0, 0, 0))
     return out

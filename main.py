@@ -14,6 +14,15 @@ from stereo_error import drive_errors, subpixel_error
 from video_shooting import frame_size, render_frames, write_video
 
 
+def find_sync_folder(drive_folder):
+    """The single *_sync folder inside drive_folder, e.g. drive9 -> drive9/2011_09_26_drive_0009_sync."""
+    found = [f for f in sorted(os.listdir(drive_folder))
+             if f.endswith("_sync") and os.path.isdir(os.path.join(drive_folder, f))]
+    if len(found) != 1:
+        raise ValueError(f"expected one *_sync folder in {drive_folder}, found {found}")
+    return os.path.join(drive_folder, found[0])
+
+
 def main(root_folder, output_dir="output", cache_dir="cache", fps=10, vmax=80, final_seconds=5,
          band_width=BAND_WIDTH, min_band_pixels=MIN_BAND_PIXELS):
     name = os.path.basename(root_folder.rstrip("/"))
@@ -32,7 +41,7 @@ def main(root_folder, output_dir="output", cache_dir="cache", fps=10, vmax=80, f
     cv2.imwrite(final_path, cv2.cvtColor(final, cv2.COLOR_RGB2BGR))
     print(f"wrote {final_path}")
 
-    frames = render_frames(root_folder, vmax)
+    frames = render_frames(root_folder, sigma_d, b_d, cache_dir, vmax)
     video_path = os.path.join(output_dir, f"{name}.mp4")
     write_video(frames + [final] * (fps * final_seconds), video_path, fps)
     print(f"wrote {video_path}")
@@ -40,7 +49,8 @@ def main(root_folder, output_dir="output", cache_dir="cache", fps=10, vmax=80, f
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Stereo error stats, final frame and video for one KITTI Raw drive.")
-    parser.add_argument("root_folder", help="KITTI Raw sync folder, e.g. ../kitty_data/drive1/2011_09_26_drive_0001_sync")
+    parser.add_argument("drive_folder", help="folder with calib/, tracklet_labels.xml and one *_sync folder, "
+                                             "e.g. ../kitty_data/drive1")
     parser.add_argument("--output-dir", default="output")
     parser.add_argument("--cache-dir", default="cache")
     parser.add_argument("--fps", type=int, default=10)
@@ -51,5 +61,5 @@ if __name__ == "__main__":
                         help="bands with fewer LiDAR pixels are left out")
     args = parser.parse_args()
 
-    main(args.root_folder, args.output_dir, args.cache_dir, args.fps, args.vmax, args.final_seconds,
+    main(find_sync_folder(args.drive_folder), args.output_dir, args.cache_dir, args.fps, args.vmax, args.final_seconds,
          args.band_width, args.min_band_pixels)

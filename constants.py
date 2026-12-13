@@ -7,12 +7,12 @@ GT_MARGIN = 5  # no depth ground truth for the first and last 5 frames of a driv
 class BevParams:
     MIN_Z: float = -3.0   # BEV window: 3 m behind to 70 m ahead of the camera (m)
     MAX_Z: float = 70.0
-    H: int = CAM_H        # px, same as the camera image
-    W: int = CAM_W // 3   # px, a third of the camera image: 414
+    H: int = CAM_H + CAM_H // 2  # px, video frame height: camera image + depth panel at half height: 562
+    W: int = CAM_W // 4          # px, 1/5 of the video frame width: 310
 
     @property
     def MAX_X(self):
-        """Sideways, each side (m), ~40.3."""
+        """Sideways, each side (m), ~20.1."""
         return self.W / 2 * (self.MAX_Z - self.MIN_Z) / self.H
 
 BEV_PARAMS = BevParams()

@@ -5,7 +5,7 @@ from point_cloud import depth_to_points, filter_points_for_bev
 from stereo_error import SKIP_COLS
 
 
-def draw_frame_bev(cached, P, label="stereo"):
+def draw_frame_bev(cached, P, label="stereo depth BEV"):
     """cached: CachedFrame; P: 3x4 projection matrix of the left camera."""
     lidar = depth_to_points(cached.lidar_depth(), P)
 

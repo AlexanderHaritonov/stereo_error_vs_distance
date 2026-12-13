@@ -84,8 +84,7 @@ def draw_ego_car(bev):
 
 def draw_bev_panel(points, label, lidar_points=None):
     """BEV panel: points in viridis, LiDAR points over them if given, with grid, ego car,
-    and the label followed by the legend of the viridis colors. The LiDAR legend is below the 0 m line,
-    there is no room for it after the longest label."""
+    and the label with the legend of the viridis colors below it. The LiDAR legend is below the 0 m line."""
     bev = points_to_bev(points)
     if lidar_points is not None:
         draw_lidar(bev, lidar_points)
@@ -95,4 +94,6 @@ def draw_bev_panel(points, label, lidar_points=None):
         draw_legend(bev, [(LIDAR_COLOR, "LiDAR")], (LEGEND_RIGHT_X, LEGEND_Y))
     # full color at 14.1 m sideways, see points_to_bev
     legend = [(None, "sideways 0 m"), (_VIRIDIS_LUT, "14+ m")]
-    return draw_panel_label(bev, label, color=(0, 0, 0), outline=(255, 255, 255), legend=legend)
+    out = draw_panel_label(bev, label, color=(0, 0, 0), outline=(255, 255, 255))
+    draw_legend(out, legend, (6, 34), outline=(255, 255, 255))
+    return out
