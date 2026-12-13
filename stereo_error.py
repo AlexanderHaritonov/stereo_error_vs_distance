@@ -20,18 +20,82 @@ The left columns (u < numDisparities) are skipped: SGBM has no full disparity ra
 Pixels where SGBM gave no disparity (<= 0) are skipped too.
 """
 import argparse
+from dataclasses import dataclass
 
 import numpy as np
 
-from depth_cache import build_cache, load_cache
+from depth_cache import CachedFrame, build_cache, load_cache
 from stereo_2_depth import create_stereo_matcher
 
 SKIP_COLS = create_stereo_matcher().getNumDisparities()  # 208
 MAD_TO_SIGMA = 0.6745  # 75th percentile of the standard normal: MAD = 0.6745 * sigma for a Gaussian
 
 
-def frame_errors(cached):
-    """Errors of one CachedFrame, one entry per LiDAR pixel kept."""
+@dataclass
+class StereoErrors:
+    """Errors at the LiDAR pixels kept, one entry per pixel (N,); see the module docstring.
+
+    v, u               pixel
+    z_lidar, z_stereo  depth (m)
+    d_lidar, d_stereo  disparity (px)
+    delta_d            disparity error (px)
+    e_z                depth error (m)
+    frame              frame index
+    n_lidar            LiDAR pixels right of SKIP_COLS, before the SGBM check
+    fB                 fx * baseline (px*m)
+    """
+    v: np.ndarray
+    u: np.ndarray
+    z_lidar: np.ndarray
+    z_stereo: np.ndarray
+    d_lidar: np.ndarray
+    d_stereo: np.ndarray
+    delta_d: np.ndarray
+    e_z: np.ndarray
+    frame: np.ndarray
+    n_lidar: int
+    fB: float
+
+    @classmethod
+    def concatenate(cls, parts: list["StereoErrors"]) -> "StereoErrors":
+        """Errors of several frames as one; fB from the first."""
+        arrays = ("v", "u", "z_lidar", "z_stereo", "d_lidar", "d_stereo", "delta_d", "e_z", "frame")
+        return cls(**{k: np.concatenate([getattr(p, k) for p in parts]) for k in arrays},
+                   n_lidar=sum(p.n_lidar for p in parts),
+                   fB=parts[0].fB)
+
+
+@dataclass(frozen=True)
+class SubpixelError:
+    """Disparity error of the whole drive (px)."""
+    sigma_d: float  # random disparity noise around b_d (robust std)
+    b_d: float      # systematic disparity offset; < 0: stereo depth too far
+
+    @classmethod
+    def from_delta_d(cls, delta_d: np.ndarray) -> "SubpixelError":
+        b_d = float(np.median(delta_d))
+        sigma_d = float(np.median(np.abs(delta_d - b_d))) / MAD_TO_SIGMA
+        return cls(sigma_d, b_d)
+
+    def expected_sigma_z(self, z, fB):
+        """Expected depth noise (m) at depth z."""
+        return z ** 2 / fB * self.sigma_d
+
+    def expected_bias_z(self, z, fB):
+        """Expected depth bias (m) at depth z."""
+        return -z ** 2 / fB * self.b_d
+
+    def corrected_delta_d(self, delta_d):
+        """Disparity error (px) per pixel, minus the bias."""
+        return delta_d - self.b_d
+
+    def error_ratio(self, delta_d):
+        """Measured error in units of expected error, per pixel."""
+        return -self.corrected_delta_d(delta_d) / self.sigma_d
+
+
+def frame_errors(cached: CachedFrame, frame: int) -> StereoErrors:
+    """Errors of one frame, one entry per LiDAR pixel kept."""
     v, u, z_lidar = cached.lidar_v, cached.lidar_u, cached.lidar_z
     fB = cached.fB
 
@@ -41,63 +105,23 @@ def frame_errors(cached):
 
     d_lidar = fB / z_lidar
     z_stereo = fB / d_stereo
-    return dict(
+    return StereoErrors(
         v=v, u=u,
         z_lidar=z_lidar, z_stereo=z_stereo,
         d_lidar=d_lidar, d_stereo=d_stereo,
         delta_d=d_stereo - d_lidar,
         e_z=z_stereo - z_lidar,
-        n_lidar=int((cached.lidar_u >= SKIP_COLS).sum()),  # LiDAR pixels right of SKIP_COLS, before the SGBM check
+        frame=np.full(len(v), frame, dtype=np.int32),
+        n_lidar=int((cached.lidar_u >= SKIP_COLS).sum()),
         fB=fB,
     )
 
 
-def drive_errors(root_folder, cache_root="cache"):
+def drive_errors(root_folder, cache_root="cache") -> StereoErrors:
     """Errors of all frames of a drive, concatenated"""
     build_cache(root_folder, cache_root)
-    per_frame = []
-    for frame, cached in load_cache(root_folder, cache_root):
-        err = frame_errors(cached)
-        err["frame"] = np.full(len(err["v"]), frame, dtype=np.int32)
-        per_frame.append(err)
-
-    out = {k: np.concatenate([e[k] for e in per_frame])
-           for k in per_frame[0] if k not in ("n_lidar", "fB")}
-    out["n_lidar"] = sum(e["n_lidar"] for e in per_frame)
-    out["fB"] = per_frame[0]["fB"]
-    return out
-
-
-def subpixel_error(delta_d):
-    """(sigma_d, b_d) in px."""
-
-    # systematic disparity offset; < 0: stereo depth too far
-    b_d = float(np.median(delta_d))
-
-    # random disparity noise around b_d (robust std)
-    # scales to depth error as z^2/(fB) * sigma_d
-    sigma_d = float(np.median(np.abs(delta_d - b_d))) / MAD_TO_SIGMA
-    return sigma_d, b_d
-
-
-def expected_sigma_z(z, fB, sigma_d):
-    """Expected depth noise (m) at depth z."""
-    return z ** 2 / fB * sigma_d
-
-
-def expected_bias_z(z, fB, b_d):
-    """Expected depth bias (m) at depth z."""
-    return -z ** 2 / fB * b_d
-
-
-def corrected_delta_d(delta_d, b_d):
-    """Disparity error (px) per pixel, minus the bias."""
-    return delta_d - b_d
-
-
-def error_ratio(delta_d, sigma_d, b_d):
-    """Measured error in units of expected error, per pixel."""
-    return -corrected_delta_d(delta_d, b_d) / sigma_d
+    return StereoErrors.concatenate([frame_errors(cached, frame)
+                                     for frame, cached in load_cache(root_folder, cache_root)])
 
 
 if __name__ == "__main__":
@@ -107,20 +131,20 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     err = drive_errors(args.root_folder, args.cache_dir)
-    n = len(err["delta_d"])
-    print(f"LiDAR pixels with stereo: {n} of {err['n_lidar']} ({100 * n / err['n_lidar']:.1f}%)")
+    n = len(err.delta_d)
+    print(f"LiDAR pixels with stereo: {n} of {err.n_lidar} ({100 * n / err.n_lidar:.1f}%)")
     for name, unit in (("delta_d", "px"), ("e_z", "m")):
-        q = np.percentile(err[name], [5, 25, 50, 75, 95])
+        q = np.percentile(getattr(err, name), [5, 25, 50, 75, 95])
         print(f"{name} ({unit}) percentiles 5/25/50/75/95: " + " ".join(f"{x:+.3f}" for x in q))
 
-    sigma_d, b_d = subpixel_error(err["delta_d"])
-    print(f"sigma_d = {sigma_d:.3f} px, b_d = {b_d:+.3f} px")
-    print(f"fB = {err['fB']:.1f} px*m; expected sigma_z at 20 m / 40 m: "
-          f"{expected_sigma_z(20, err['fB'], sigma_d):.2f} / {expected_sigma_z(40, err['fB'], sigma_d):.2f} m")
+    sub = SubpixelError.from_delta_d(err.delta_d)
+    print(f"sigma_d = {sub.sigma_d:.3f} px, b_d = {sub.b_d:+.3f} px")
+    print(f"fB = {err.fB:.1f} px*m; expected sigma_z at 20 m / 40 m: "
+          f"{sub.expected_sigma_z(20, err.fB):.2f} / {sub.expected_sigma_z(40, err.fB):.2f} m")
 
-    q = np.percentile(corrected_delta_d(err["delta_d"], b_d), [5, 25, 50, 75, 95])
+    q = np.percentile(sub.corrected_delta_d(err.delta_d), [5, 25, 50, 75, 95])
     print("bias-corrected delta_d (px) percentiles 5/25/50/75/95: " + " ".join(f"{x:+.3f}" for x in q))
 
-    r = np.abs(error_ratio(err["delta_d"], sigma_d, b_d))
+    r = np.abs(sub.error_ratio(err.delta_d))
     print(f"|ratio| < 1 / 1-3 / > 3: {100 * np.mean(r < 1):.1f} / "
           f"{100 * np.mean((r >= 1) & (r <= 3)):.1f} / {100 * np.mean(r > 3):.1f} %")

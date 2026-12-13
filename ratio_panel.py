@@ -6,7 +6,9 @@ import cv2
 import numpy as np
 from scipy.spatial import cKDTree
 
-from stereo_error import SKIP_COLS, error_ratio
+from car_labels import CarLabel
+from depth_cache import CachedFrame
+from stereo_error import SKIP_COLS, SubpixelError
 from visualization import _put_text, draw_boxes_with_labels, draw_panel_label
 
 EDGE_TOL = 0.15  # blank if the nearest LiDAR depths differ by more (object edge)
@@ -23,8 +25,8 @@ RATIO_COLOR_CLASSES = (
 )
 
 
-def dense_ratio(cached, sigma_d, b_d, k=3):
-    """Ratio at every pixel of a CachedFrame, (H, W), NaN = blank.
+def dense_ratio(cached: CachedFrame, sub: SubpixelError, k=3):
+    """Ratio at every pixel of a frame, (H, W), NaN = blank.
 
     LiDAR depth at pixels without a return: 1/dist^2-weighted mean of the k nearest returns.
     Blank: left SKIP_COLS, above the topmost LiDAR row (sky), object edges, no SGBM disparity.
@@ -52,13 +54,13 @@ def dense_ratio(cached, sigma_d, b_d, k=3):
 
     ratio = np.full((H, W), np.nan, dtype=np.float32)
     d_lidar = fB / z_dense
-    ratio[pv, pu] = np.where(edge, np.nan, error_ratio(disparity[pv, pu] - d_lidar, sigma_d, b_d))
+    ratio[pv, pu] = np.where(edge, np.nan, sub.error_ratio(disparity[pv, pu] - d_lidar))
     return ratio
 
 
-def draw_heatmap(image, ratio, car_labels=()):
+def draw_heatmap(image, ratio, car_labels: list[CarLabel] = ()):
     """Color |ratio| by RATIO_COLOR_CLASSES over the dimmed RGB image; blank pixels show the image only.
-    car_labels: [(box, text)] from car_labels.frame_car_labels()."""
+    car_labels: from car_labels.frame_car_labels()."""
     out = (image * DIM).astype(np.uint8)
     a = np.abs(ratio)
     lower = 0
@@ -67,8 +69,7 @@ def draw_heatmap(image, ratio, car_labels=()):
         out[m] = (ALPHA * np.array(color) + (1 - ALPHA) * out[m]).astype(np.uint8)
         lower = upper
     if car_labels:
-        boxes, texts = zip(*car_labels)
-        out = draw_boxes_with_labels(out, boxes, texts, CAR_COLOR)
+        out = draw_boxes_with_labels(out, [c.box for c in car_labels], [c.text for c in car_labels], CAR_COLOR)
     out = draw_panel_label(out, LABEL, LABEL_COLOR, outline=(0, 0, 0))
     return draw_legend(out)
 

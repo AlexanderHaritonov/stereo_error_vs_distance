@@ -72,7 +72,7 @@ def cache_dir_for(root_folder, cache_root="cache"):
     return os.path.join(cache_root, os.path.basename(root_folder.rstrip("/")))
 
 
-def compute_frame(dl, frame):
+def compute_frame(dl: DataLoader, frame) -> CachedFrame:
     left, right = dl.load_stereo_pair(frame)
     _, disparity = get_depth_and_disparity(left, right, dl.fx, dl.baseline)
 
@@ -101,7 +101,8 @@ def build_cache(root_folder, cache_root="cache", force=False):
         path = os.path.join(out_dir, f"{frame:010d}.npz")
         if os.path.exists(path) and not force:
             continue
-        print(f"{i + 1} of {len(frames)}: frame {frame}")
+        if frame % 10 == 0:
+            print(f"{i + 1} of {len(frames)}: frame {frame}")
         compute_frame(dl, frame).save(path)
     return out_dir
 

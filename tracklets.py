@@ -36,7 +36,7 @@ class Tracklet:
     finished: int  # 0 if not fully labeled
 
 
-def parse_pose(element) -> Pose:
+def parse_pose(element: ET.Element) -> Pose:
     return Pose(tx=float(element.findtext("tx")),
                 ty=float(element.findtext("ty")),
                 tz=float(element.findtext("tz")),
@@ -54,7 +54,7 @@ def parse_pose(element) -> Pose:
                 amt_border_kf=int(element.findtext("amt_border_kf")))
 
 
-def parse_tracklet(element) -> Tracklet:
+def parse_tracklet(element: ET.Element) -> Tracklet:
     poses = []
     for item in element.find("poses").findall("item"):
         poses.append(parse_pose(item))
