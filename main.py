@@ -1,6 +1,6 @@
 """Whole run for one KITTI Raw drive:
 stereo error at LiDAR pixels, sigma_d and b_d,
-band stats, 
+stats (printed and saved as Markdown),
 final frame (saved as png)
 and the video with the final frame at the end."""
 
@@ -9,7 +9,8 @@ import os
 
 import cv2
 
-from final_frame import BAND_WIDTH, MIN_BAND_PIXELS, draw_final_frame, print_band_stats
+from final_frame import draw_final_frame
+from stats import BAND_WIDTH, MIN_BAND_PIXELS, drive_stats, format_stats
 from stereo_error import SubpixelError, drive_errors
 from video_shooting import frame_size, render_frames, write_video
 
@@ -32,11 +33,15 @@ def main(root_folder, output_dir="output", cache_dir="cache", fps=10, vmax=80, f
     err = drive_errors(root_folder, cache_dir)
 
     sub = SubpixelError.from_delta_d(err.delta_d)
-    print(f"sigma_d = {sub.sigma_d:.3f} px, b_d = {sub.b_d:+.3f} px")
+    stats = drive_stats(root_folder, err, sub, band_width, min_band_pixels)
+    report = format_stats(stats)
+    print(report)
+    stats_path = os.path.join(output_dir, f"{name}_stats.md")
+    with open(stats_path, "w") as f:
+        f.write(report)
+    print(f"wrote {stats_path}")
 
-    print_band_stats(err, sub, band_width, min_band_pixels)
-
-    final = draw_final_frame(err, sub, frame_size(root_folder), band_width, min_band_pixels)
+    final = draw_final_frame(stats.bands, sub, err.fB, frame_size(root_folder))
     final_path = os.path.join(output_dir, f"{name}_final.png")
     cv2.imwrite(final_path, cv2.cvtColor(final, cv2.COLOR_RGB2BGR))
     print(f"wrote {final_path}")
@@ -56,9 +61,9 @@ if __name__ == "__main__":
     parser.add_argument("--fps", type=int, default=10)
     parser.add_argument("--vmax", type=float, default=80, help="far end of the depth color scale (m)")
     parser.add_argument("--final-seconds", type=int, default=5, help="how long the final frame is shown")
-    parser.add_argument("--band-width", type=float, default=BAND_WIDTH, help="distance band of the final plot (m)")
+    parser.add_argument("--band-width", type=float, default=BAND_WIDTH, help="distance band of the stats and the final plot (m)")
     parser.add_argument("--min-band-pixels", type=int, default=MIN_BAND_PIXELS,
-                        help="bands with fewer LiDAR pixels are left out")
+                        help="bands with fewer LiDAR pixels with stereo are left out")
     args = parser.parse_args()
 
     main(find_sync_folder(args.drive_folder), args.output_dir, args.cache_dir, args.fps, args.vmax, args.final_seconds,

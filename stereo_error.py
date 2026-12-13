@@ -19,7 +19,6 @@ Theory, per pixel:
 The left columns (u < numDisparities) are skipped: SGBM has no full disparity range there.
 Pixels where SGBM gave no disparity (<= 0) are skipped too.
 """
-import argparse
 from dataclasses import dataclass
 
 import numpy as np
@@ -40,8 +39,8 @@ class StereoErrors:
     d_lidar, d_stereo  disparity (px)
     delta_d            disparity error (px)
     e_z                depth error (m)
-    frame              frame index
-    n_lidar            LiDAR pixels right of SKIP_COLS, before the SGBM check
+    frame              frame index, sorted
+    z_lidar_all        LiDAR depth (m) of all LiDAR pixels right of SKIP_COLS, before the SGBM check (M,)
     fB                 fx * baseline (px*m)
     """
     v: np.ndarray
@@ -53,15 +52,19 @@ class StereoErrors:
     delta_d: np.ndarray
     e_z: np.ndarray
     frame: np.ndarray
-    n_lidar: int
+    z_lidar_all: np.ndarray
     fB: float
+
+    @property
+    def n_lidar(self):
+        """LiDAR pixels right of SKIP_COLS, before the SGBM check."""
+        return len(self.z_lidar_all)
 
     @classmethod
     def concatenate(cls, parts: list["StereoErrors"]) -> "StereoErrors":
         """Errors of several frames as one; fB from the first."""
-        arrays = ("v", "u", "z_lidar", "z_stereo", "d_lidar", "d_stereo", "delta_d", "e_z", "frame")
+        arrays = ("v", "u", "z_lidar", "z_stereo", "d_lidar", "d_stereo", "delta_d", "e_z", "frame", "z_lidar_all")
         return cls(**{k: np.concatenate([getattr(p, k) for p in parts]) for k in arrays},
-                   n_lidar=sum(p.n_lidar for p in parts),
                    fB=parts[0].fB)
 
 
@@ -112,7 +115,7 @@ def frame_errors(cached: CachedFrame, frame: int) -> StereoErrors:
         delta_d=d_stereo - d_lidar,
         e_z=z_stereo - z_lidar,
         frame=np.full(len(v), frame, dtype=np.int32),
-        n_lidar=int((cached.lidar_u >= SKIP_COLS).sum()),
+        z_lidar_all=cached.lidar_z[cached.lidar_u >= SKIP_COLS],
         fB=fB,
     )
 
@@ -123,28 +126,3 @@ def drive_errors(root_folder, cache_root="cache") -> StereoErrors:
     return StereoErrors.concatenate([frame_errors(cached, frame)
                                      for frame, cached in load_cache(root_folder, cache_root)])
 
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Stereo error at LiDAR pixels for one KITTI Raw drive.")
-    parser.add_argument("root_folder", help="KITTI Raw sync folder, e.g. ../kitty_data/drive1/2011_09_26_drive_0001_sync")
-    parser.add_argument("--cache-dir", default="cache")
-    args = parser.parse_args()
-
-    err = drive_errors(args.root_folder, args.cache_dir)
-    n = len(err.delta_d)
-    print(f"LiDAR pixels with stereo: {n} of {err.n_lidar} ({100 * n / err.n_lidar:.1f}%)")
-    for name, unit in (("delta_d", "px"), ("e_z", "m")):
-        q = np.percentile(getattr(err, name), [5, 25, 50, 75, 95])
-        print(f"{name} ({unit}) percentiles 5/25/50/75/95: " + " ".join(f"{x:+.3f}" for x in q))
-
-    sub = SubpixelError.from_delta_d(err.delta_d)
-    print(f"sigma_d = {sub.sigma_d:.3f} px, b_d = {sub.b_d:+.3f} px")
-    print(f"fB = {err.fB:.1f} px*m; expected sigma_z at 20 m / 40 m: "
-          f"{sub.expected_sigma_z(20, err.fB):.2f} / {sub.expected_sigma_z(40, err.fB):.2f} m")
-
-    q = np.percentile(sub.corrected_delta_d(err.delta_d), [5, 25, 50, 75, 95])
-    print("bias-corrected delta_d (px) percentiles 5/25/50/75/95: " + " ".join(f"{x:+.3f}" for x in q))
-
-    r = np.abs(sub.error_ratio(err.delta_d))
-    print(f"|ratio| < 1 / 1-3 / > 3: {100 * np.mean(r < 1):.1f} / "
-          f"{100 * np.mean((r >= 1) & (r <= 3)):.1f} / {100 * np.mean(r > 3):.1f} %")
