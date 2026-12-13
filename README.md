@@ -11,7 +11,7 @@ Units: m (metres), px (pixels)
 - f: focal length, px
 - B: baseline, the distance between the two cameras, m
 - d: disparity, the horizontal shift of a point between the left and right image, px
-- σ_d: disparity error (standard deviation), px
+- σ_d: disparity error (standard deviation), also called sub-pixel noise, px
 - σ_z: depth error (standard deviation), m
 - z  : depth, m
 - b_d: systematic disparity offset (bias), px
@@ -31,8 +31,8 @@ k = 0.6745 (`MAD_TO_SIGMA`): 75th percentile of the standard normal, so median(|
 
 - d_lidar = fB / z_lidar : the disparity that LiDAR says the pixel should have, px
 - Δd = d_stereo − d_lidar: the disparity error of SGBM, px
-- b̂_d = median(Δd)             : systematic disparity offset (bias), px
-- σ̂_d = median(|Δd − b̂_d|) / k : noise around b̂_d (robust standard deviation), px
+- b̂_d = median(Δd)             : systematic disparity bias (disparity offset), px
+- σ̂_d = median(|Δd − b̂_d|) / k : sub-pixel noise around b̂_d (robust standard deviation), px
 
 Result: one b̂_d and one σ̂_d for the whole drive.
 

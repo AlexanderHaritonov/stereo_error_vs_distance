@@ -1,4 +1,4 @@
-"""Final video frame: noise and bias of the stereo depth error per distance band, with the theory curves, and the headline numbers."""
+"""Final video frame: noise and bias of the stereo depth error per distance band, with the theory curves."""
 import matplotlib
 
 matplotlib.use("Agg")
@@ -45,14 +45,14 @@ def print_band_stats(err, sigma_d, b_d, band_width=BAND_WIDTH, min_band_pixels=M
 
 
 def draw_final_frame(err, sigma_d, b_d, size, band_width=BAND_WIDTH, min_band_pixels=MIN_BAND_PIXELS):
-    """Bands plot and headline numbers as an RGB image; size = (width, height) px."""
+    """Bands plot as an RGB image; size = (width, height) px."""
     bands = band_stats(err, band_width, min_band_pixels)
     fB = err["fB"]
     z = np.linspace(0, bands["center"].max() + band_width / 2, 200)
 
     w, h = size
     fig = plt.figure(figsize=(w / DPI, h / DPI), dpi=DPI, facecolor="white")
-    ax = fig.add_axes((0.07, 0.12, 0.62, 0.78))
+    ax = fig.add_axes((0.07, 0.12, 0.86, 0.78))
 
     for key, color, theory, name in (
         ("noise", NOISE_COLOR, expected_sigma_z(z, fB, sigma_d), "noise"),
@@ -76,17 +76,6 @@ def draw_final_frame(err, sigma_d, b_d, size, band_width=BAND_WIDTH, min_band_pi
         ax.spines[side].set_color(GRID)
     ax.tick_params(colors=TEXT_2, labelsize=10)
     ax.legend(loc="upper left", frameon=False, labelcolor=TEXT, fontsize=10)
-
-    lines = [
-        ("subpixel noise sigma_d", f"{sigma_d:.2f} px", "noise = z²/(fB)·sigma_d"),
-        ("disparity bias b_d", f"{b_d:+.2f} px", "bias = -z²/(fB)·b_d"),
-    ]
-    y = 0.85
-    for label, value, formula in lines:
-        fig.text(0.76, y, label, color=TEXT_2, fontsize=14)
-        fig.text(0.76, y - 0.06, value, color=TEXT, fontsize=22)
-        fig.text(0.76, y - 0.11, formula, color=TEXT_2, fontsize=14)
-        y -= 0.24
 
     fig.canvas.draw()
     img = np.asarray(fig.canvas.buffer_rgba())[:, :, :3].copy()
