@@ -4,6 +4,8 @@ Measure how SGBM stereo depth error grows with distance, using LiDAR as ground t
 
 Run on frame sequences from KITTI Raw datasets.
 
+https://github.com/user-attachments/assets/b3a6894c-511f-4d81-861a-37f26ddc2ec7
+
 ## Theory
 
 Units: m (metres), px (pixels)
