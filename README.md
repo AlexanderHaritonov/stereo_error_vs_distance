@@ -65,6 +65,16 @@ Measured, with e_z = z_stereo − z_lidar:
 
 For each frame, the video shows the dense heatmap of the error ratio over the left camera image, with car labels. Below it is the SGBM depth map. The video ends with a plot of σ̂_z and b̂_z per band against σ_z and b_z.
 
+## Results (drive 0014)
+
+Measured depth noise follows the z² curve of the theory. Measured bias grows faster than theory.
+
+![Stereo depth error vs distance, 2 m bands](images/drive_0014_bands.png)
+
+Sub-pixel noise is not flat, as the theory says: it comes in waves, with peaks near whole-pixel disparities.
+
+![Sub-pixel noise in 0.1 px disparity bins](images/drive_0014_waves.png)
+
 ## Usage
 
 ```
