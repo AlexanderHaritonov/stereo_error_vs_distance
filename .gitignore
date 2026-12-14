@@ -5,5 +5,8 @@ __pycache__/
 output/*
 !output/preview.mp4
 !output/preview.gif
+!output/*_stats.md
+!output/*_final.png
+!output/*_waves.png
 cache/
 data/
