@@ -1,7 +1,8 @@
 """Whole run for one KITTI Raw drive:
 stereo error at LiDAR pixels, sigma_d and b_d,
 stats (printed and saved as Markdown),
-final frame (saved as png)
+final frame (saved as png),
+sub-pixel noise waves plot (saved as png)
 and the video with the final frame at the end."""
 
 import argparse
@@ -9,6 +10,7 @@ import os
 
 import cv2
 
+from disparity_waves import draw_waves
 from final_frame import draw_final_frame
 from stats import BAND_WIDTH, MIN_BAND_PIXELS, drive_stats, format_stats
 from stereo_error import SubpixelError, drive_errors
@@ -45,6 +47,11 @@ def main(root_folder, output_dir="output", cache_dir="cache", fps=10, vmax=80, f
     final_path = os.path.join(output_dir, f"{name}_final.png")
     cv2.imwrite(final_path, cv2.cvtColor(final, cv2.COLOR_RGB2BGR))
     print(f"wrote {final_path}")
+
+    waves = draw_waves(err, sub)
+    waves_path = os.path.join(output_dir, f"{name}_waves.png")
+    cv2.imwrite(waves_path, cv2.cvtColor(waves, cv2.COLOR_RGB2BGR))
+    print(f"wrote {waves_path}")
 
     frames = render_frames(root_folder, sub, cache_dir, vmax)
     video_path = os.path.join(output_dir, f"{name}.mp4")

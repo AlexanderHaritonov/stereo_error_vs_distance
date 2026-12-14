@@ -71,7 +71,7 @@ For each frame, the video shows the dense heatmap of the error ratio over the le
 python main.py ../kitty_data/drive1
 ```
 
-Caches stereo and LiDAR depth per frame, prints the stats and writes them to `output/2011_09_26_drive_0001_sync_stats.md`, then writes `output/2011_09_26_drive_0001_sync_final.png` (bands plot) and `output/2011_09_26_drive_0001_sync.mp4`. Options: `--output-dir`, `--cache-dir`, `--fps`, `--vmax` (far end of the depth color scale, in metres), `--final-seconds`, `--band-width`, `--min-band-pixels`.
+Caches stereo and LiDAR depth per frame, prints the stats and writes them to `output/2011_09_26_drive_0001_sync_stats.md`, then writes `output/2011_09_26_drive_0001_sync_final.png` (bands plot), `output/2011_09_26_drive_0001_sync_waves.png` (sub-pixel noise in 0.1 px disparity bins, with whole-pixel disparities marked) and `output/2011_09_26_drive_0001_sync.mp4`. Options: `--output-dir`, `--cache-dir`, `--fps`, `--vmax` (far end of the depth color scale, in metres), `--final-seconds`, `--band-width`, `--min-band-pixels`.
 
 The drive folder must hold `calib/` (`calib_cam_to_cam.txt`, `calib_velo_to_cam.txt`), `tracklet_labels.xml` and exactly one KITTI Raw sync folder (`image_02/` left camera, `image_03/` right camera, `velodyne_points/` LiDAR). The sync folder is found automatically, e.g.:
 
